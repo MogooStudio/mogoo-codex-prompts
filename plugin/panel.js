@@ -39,7 +39,7 @@ window.addEventListener('message', event => {
     const owner=m.params.structuredContent.threadId || null;
     if(threadId!==owner){
       insertionEpoch++;
-      if($('git-dialog').open)$('git-dialog').close();
+      if($('argument-dialog').open)$('argument-dialog').close();
     }
     threadId=owner;
     if (state) readyMessage();
@@ -47,7 +47,8 @@ window.addEventListener('message', event => {
     hostContext(m.params);
   } else if (m.method === 'ui/resource-teardown') {
     threadId = null; initialized = false;
-    if($('git-dialog').open)$('git-dialog').close();
+    insertionEpoch++;
+    if($('argument-dialog').open)$('argument-dialog').close();
     if (m.id != null) parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*');
   }
 });
@@ -102,29 +103,32 @@ function button(label,act,cls='text-action'){
 }
 function available(){return initialized && canDraft && !!threadId;}
 let insertionQueue=Promise.resolve(), insertionEpoch=0;
-function insert(p) {
+function insert(p,forceCopy=false) {
   if(document.hidden)return;
   const owner=threadId, epoch=insertionEpoch, draft=available();
+  const current=()=>!document.hidden && owner===threadId && epoch===insertionEpoch && draft===available();
   insertionQueue=insertionQueue.then(async()=>{
-    if(document.hidden || owner!==threadId || epoch!==insertionEpoch || draft!==available())return;
-    await insertOne(p);
-  }).catch(error=>{insertionEpoch++;message(error.message);});
+    if(!current())return;
+    const copy=forceCopy||!draft;
+    const body=await resolvePrompt(p,owner,current,copy);
+    if(body!==null && current())await insertOne(p.id,body,copy);
+  }).catch(error=>{if(current())message(error.message);});
 }
-async function insertOne(p) {
-  if(!available()){
-    try{await navigator.clipboard.writeText(p.body);message('已复制，可粘贴到草稿。');}
-    catch{message('复制未成功，可展开正文手动选择。');}
+async function insertOne(id,body,copy) {
+  if(copy){
+    try{await navigator.clipboard.writeText(body);message('已复制，可粘贴到草稿。');}
+    catch{message('复制未成功，请检查剪贴板权限后重试。');}
     return;
   }
   try {
-    const result=await request('ui/message',{role:'user',content:[{type:'text',text:p.body}],
+    const result=await request('ui/message',{role:'user',content:[{type:'text',text:body}],
         _meta:{'openai/message':{target:'active',send:false}}});
     if(result?.isError)throw Error('宿主拒绝了填入请求。');
   } catch(error){
     insertionEpoch++;message(error.message+' 请检查当前草稿后再试。');return;
   }
   try{
-    if(p.id)await change('use',{id:p.id});
+    await change('use',{id});
     message('已填入当前聊天草稿。');
   }
   catch{message('已填入草稿。最近使用记录更新失败。',true);}
@@ -181,6 +185,7 @@ function itemMenu(p){
   const dialog=$('item-menu');clearError(dialog);$('item-name').textContent=p.title;
   const revision=state.revision;
   $('item-options').replaceChildren(button('编辑或更改分类',()=>{dialog.close();openCapture(p);}),
+    button('复制到剪贴板',()=>{dialog.close();insert(p,true);}),
     button('复制为新提示词',()=>{dialog.close();openCapture(p,true);}),
     button(p.saved?'移出我的收藏':'加入我的收藏',async()=>{
       try{await change('favorite',{id:p.id},revision);dialog.close();message('已更新收藏。');}
@@ -231,6 +236,7 @@ function openCapture(p=null,copy=false){
   form.elements.title.value=p?p.title:titleDraft;
   $('capture-body').value=p?p.body:bodyDraft;
   $('capture-body').setCustomValidity('');
+  $('capture-variables').open=false;
   let selected=state.lastCaptureCategory??category;
   if(draftCategory==='' || state.categories.includes(draftCategory)) selected=draftCategory;
   options(p?p.category:selected);$('capture').showModal();
@@ -303,49 +309,63 @@ $('appearance-dialog').onchange=async e=>{
   catch(err){inlineError($('appearance-dialog'),err);$('appearance-dialog').querySelector('input[value="'+theme+'"]').checked=true;}
 };
 $('new').onclick=()=>openCapture();
-let gitRepo=null,gitRead=0;
-function renderGitPhrase(){
-  const option=$('git-template').selectedOptions[0],field=option.dataset.field;
-  const value=$('git-value').value.trim();
-  $('git-field').hidden=!field;
-  $('git-field-name').textContent=field||'';
-  if(field==='分支名')$('git-value').setAttribute('list','git-branches');
-  else $('git-value').removeAttribute('list');
-  $('git-preview').textContent=field?option.value.replace('XXX',()=>value||'〈'+field+'〉'):option.value;
-  $('git-copy').disabled=!!field&&!value;
-  $('git-fill').hidden=!available();
-  $('git-fill').disabled=$('git-copy').disabled || !gitRepo || gitRepo.threadId!==threadId;
+const variableNames=['当前仓库','当前分支','选择分支','任务名'];
+const variablePattern=new RegExp('\\{('+variableNames.join('|')+')\\}','g');
+for(const name of variableNames){
+  const token='{'+name+'}';
+  $('variable-options').append(button(token,()=>{
+    const input=$('capture-body');
+    input.setRangeText(token,input.selectionStart,input.selectionEnd,'end');
+    input.setCustomValidity('');input.focus();
+  }));
 }
-$('git-open').onclick=async()=>{
-  const dialog=$('git-dialog'),ticket=++gitRead;
-  gitRepo=null;
-  $('git-template').selectedIndex=0;$('git-value').value='';
-  $('git-branches').replaceChildren();clearError(dialog);
-  $('git-context').textContent='正在读取当前聊天的仓库…';
-  renderGitPhrase();dialog.showModal();
-  try{
+function expandVariables(body,values){
+  return body.replace(variablePattern,(token,name)=>values[name]||token);
+}
+async function resolvePrompt(prompt,owner,current,copy){
+  const fields=new Set(Array.from(prompt.body.matchAll(variablePattern),match=>match[1]));
+  if(!fields.size)return prompt.body;
+  let repo=null,context='';
+  if(fields.has('当前仓库') || fields.has('当前分支') || fields.has('选择分支')){
     const reply=await request('tools/call',{name:'prompts_git_context',arguments:{}});
-    if(ticket!==gitRead || !dialog.open)return;
-    if(reply?.isError || !reply?.structuredContent?.name)throw Error(reply?.content?.[0]?.text||'无法读取当前仓库。');
-    gitRepo=reply.structuredContent;
-    $('git-context').textContent=gitRepo.name+' · '+(gitRepo.branch||'分离的 HEAD');
-    $('git-branches').replaceChildren(...gitRepo.branches.map(b=>new Option(b,b)));
-    renderGitPhrase();
-  }catch(err){if(ticket===gitRead && dialog.open)$('git-context').textContent=err.message;}
-};
-$('git-template').onchange=()=>{
-  $('git-value').value='';clearError($('git-dialog'));renderGitPhrase();
-  if(!$('git-field').hidden)$('git-value').focus();
-};
-$('git-value').oninput=renderGitPhrase;
-$('git-copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('git-preview').textContent);$('git-dialog').close();message('已复制 Git 常用语。');}
-  catch{inlineError($('git-dialog'),Error('复制未成功，可选中预览文字复制。'));}
-};
-$('git-fill').onclick=()=>{
-  if(!available() || $('git-fill').disabled)return;
-  $('git-dialog').close();insert({body:$('git-preview').textContent});
-};
+    if(!current())return null;
+    if(!reply?.isError)repo=reply?.structuredContent;
+    if(repo && owner && owner!==repo.threadId)throw Error('聊天已切换，请重新选择提示词。');
+    context=repo?repo.name+' · '+(repo.branch||'分离的 HEAD'):
+      reply?.content?.[0]?.text||'无法读取当前仓库。';
+    if(!repo && (fields.has('当前仓库')||fields.has('当前分支')))throw Error(context);
+    if(fields.has('当前分支') && !repo.branch)throw Error('当前工作区处于分离的 HEAD，无法填入分支名。');
+  }
+  const values={'当前仓库':repo?.name,'当前分支':repo?.branch};
+  if(!fields.has('选择分支') && !fields.has('任务名'))return expandVariables(prompt.body,values);
+  const dialog=$('argument-dialog'),form=$('argument-form');
+  form.reset();
+  $('argument-title').textContent=prompt.title;
+  $('argument-context').textContent=context;$('argument-context').hidden=!context;
+  $('branch-field').hidden=!fields.has('选择分支');$('task-field').hidden=!fields.has('任务名');
+  $('branch-options').replaceChildren(...(repo?.branches||[]).map(b=>new Option(b,b)));
+  $('argument-accept').textContent=copy?'复制':'填入草稿';
+  const preview=()=>{
+    values['选择分支']=$('branch-value').value.trim();
+    values['任务名']=$('task-value').value.trim();
+    $('argument-preview').textContent=expandVariables(prompt.body,values);
+    $('argument-accept').disabled=(fields.has('选择分支')&&!values['选择分支']) ||
+      (fields.has('任务名')&&!values['任务名']);
+  };
+  preview();form.oninput=preview;
+  return new Promise(resolve=>{
+    let body=null;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if($('argument-accept').disabled)return;
+      body=expandVariables(prompt.body,values);dialog.close();
+    };
+    $('argument-cancel').onclick=()=>dialog.close();
+    dialog.onclose=()=>resolve(body);
+    dialog.showModal();
+    (fields.has('选择分支')?$('branch-value'):$('task-value')).focus();
+  });
+}
 $('recent-trigger').onclick=()=>{
   if(!state)return;
   const items=$('recent-items');items.replaceChildren();

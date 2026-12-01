@@ -22,11 +22,31 @@ SEEDS = [
     ("verify", "附上验证结果", "列出跑过的检查、结果，以及还没验证的部分。", "开发"),
     ("discuss", "先讨论需求", "先梳理使用场景和需要我决定的问题，确认后再讨论界面。", "开发"),
 ]
+GIT_PROMPTS = [
+    ("git-commit", "提交这次改动", "在 {当前仓库} 本地提交这次改动。"),
+    ("git-squash", "把当前分支的提交整理成一条", "把当前分支 {当前分支} 的提交压成一条。"),
+    ("git-update-commit", "更新主分支后提交", "本地 master 或 main 对齐远端最新基线，然后提交。"),
+    ("git-update-push", "更新主分支后推送", "本地 master 或 main 对齐远端最新基线，然后推送。"),
+    ("git-task", "从最新主分支开始新任务", "本地 master 或 main 对齐远端最新基线，然后创建分支准备做 {任务名}。"),
+    ("git-merge", "把分支合回主分支，先不推送", "将分支 {选择分支} 合回 master 或 main。先把本地主分支对齐远端最新基线，保证提交历史线性，先不要推送。"),
+]
+
+
+def add_git_prompts(state):
+    categories = state["categories"]
+    category = next((c for c in categories if c.casefold() == "git"), "Git")
+    if category not in categories:
+        categories.append(category)
+    state["prompts"].extend(dict(id=i, title=t, body=b, category=category, saved=False)
+                            for i, t, b in GIT_PROMPTS)
+    state["gitPromptsAdded"] = True
 
 
 def initial():
-    return dict(categories=["审查", "开发", "发布"], recent=[], revision=0, appearance="auto", lastCaptureCategory=None,
+    state = dict(categories=["审查", "开发", "发布"], recent=[], revision=0, appearance="auto", lastCaptureCategory=None,
                 prompts=[dict(id=i, title=t, body=b, category=c, saved=True) for i, t, b, c in SEEDS])
+    add_git_prompts(state)
+    return state
 
 
 def text(args, key):
@@ -122,11 +142,15 @@ def collection(action, args):
                 seed_ids = {seed[0] for seed in SEEDS}
                 state["lastCaptureCategory"] = next(
                     (p["category"] for p in state["prompts"] if p["id"] not in seed_ids), None)
+            migrated = not state.get("gitPromptsAdded")
+            if migrated:
+                add_git_prompts(state)
+                state["revision"] += 1
             if action != "list":
                 mutate(state, action, args)
                 if action not in ("use", "appearance"):
                     state["revision"] += 1
-            if not row or action != "list":
+            if not row or migrated or action != "list":
                 db.execute("INSERT OR REPLACE INTO collection VALUES (1,?)", (json.dumps(state, ensure_ascii=False),))
         return state
     finally:

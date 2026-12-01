@@ -7,7 +7,7 @@ import subprocess
 
 def repository(thread_id):
     if not isinstance(thread_id, str) or not thread_id:
-        raise ValueError("请从当前 Codex 聊天打开 Git 常用语。")
+        raise ValueError("请从当前 Codex 聊天打开提示词面板以读取仓库。")
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     try:
         db = sqlite3.connect((home / "state_5.sqlite").as_uri() + "?mode=ro", uri=True, timeout=1)
