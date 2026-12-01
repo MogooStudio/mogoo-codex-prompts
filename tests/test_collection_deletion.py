@@ -40,6 +40,48 @@ class CollectionDeletionTests(unittest.TestCase):
         self.assertEqual(result["categories"], [])
         self.assertTrue(all(p["category"] == "" for p in result["prompts"]))
 
+    def test_cascade_deletes_all_members_and_their_history(self):
+        created = self.change("create", title="分类内收藏", body="正文", category="开发")
+        self.change("favorite", id="verify")
+        for pid in ("verify", "review", created["prompts"][0]["id"]):
+            before = self.change("use", id=pid)
+        after = self.change("delete_category", category="开发", deletePrompts=True)
+        self.assertEqual(after["prompts"], [p for p in before["prompts"] if p["category"] != "开发"])
+        self.assertEqual(after["recent"], ["review"])
+        self.assertNotIn("开发", after["categories"])
+        self.assertEqual(after["lastCaptureCategory"], "")
+        self.assertEqual(after, server.collection("list", {}))
+
+    def test_bulk_operations_set_favorites_move_and_delete_by_id(self):
+        ids = ["review", "git-commit"]
+        before = self.change("use", id="verify")
+        self.change("use", id=ids[0])
+        for operation in ("favorite", "unfavorite"):
+            result = self.change("bulk_prompts", operation=operation, ids=ids)
+            for p in result["prompts"]:
+                if p["id"] in ids:
+                    self.assertEqual(p["saved"], operation == "favorite")
+        for category in ("发布", ""):
+            moved = self.change("bulk_prompts", operation="move", category=category, ids=ids)
+            self.assertTrue(all(p["category"] == category for p in moved["prompts"] if p["id"] in ids))
+        after = self.change("bulk_prompts", operation="delete", ids=ids)
+        self.assertEqual(after["prompts"], [p for p in before["prompts"] if p["id"] not in ids])
+        self.assertEqual(after["recent"], before["recent"])
+        self.assertEqual(after["revision"], moved["revision"]+1)
+
+    def test_invalid_or_stale_bulk_and_cascade_roll_back(self):
+        before = self.change("edit", id="review", title="已编辑", body="正文", category="开发")
+        for action, data in [
+            ("bulk_prompts", dict(operation="delete", ids=["review","missing"])),
+            ("bulk_prompts", dict(operation="delete", ids=[])),
+            ("bulk_prompts", dict(operation="move", ids=["review"], category="missing")),
+            ("bulk_prompts", dict(operation="delete", ids=["review"], revision=before["revision"]-1)),
+            ("delete_category", dict(category="开发", deletePrompts=True, revision=before["revision"]-1)),
+        ]:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.change(action, **data)
+            self.assertEqual(server.collection("list", {}), before)
+
     def test_delete_prompt_removes_only_its_own_history(self):
         self.change("use", id="review")
         before = self.change("use", id="discuss")

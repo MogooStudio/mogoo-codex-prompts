@@ -44,7 +44,8 @@ If you previously installed `mogoo-codex-prompts@mogoo-codex-prompts`, open the 
 - Any prompt can use placeholders. Type them or choose **插入占位符** (Insert placeholder) in the editor. When you use or copy a prompt, `{当前仓库}` and `{当前分支}` expand to the current chat’s repository name and branch. Use `{选择分支}` to pick or type a local branch and `{任务名}` to enter a task name.
 - Search titles and text, browse favorites by category, or reopen a prompt from **最近使用** (Recently used).
 - Use a prompt’s **•••** menu to edit, move, duplicate, or unfavorite it. Choose **删除提示词** (Delete prompt) and confirm to permanently remove the prompt and its recent activity.
-- Create categories while saving. In **管理分类** (Manage categories), you can rename, reorder, or delete them. Prompts from a deleted category appear under **未分类** (Uncategorized) and keep their favorite status.
+- Choose **批量处理** (Bulk actions) beside the list heading to select prompts or all current results. Move them to a category, add or remove favorites, or confirm deletion.
+- Create categories while saving. In **管理分类** (Manage categories), you can rename, reorder, or delete them. Deleting a category keeps its prompts under **未分类** (Uncategorized) with their favorite status by default. Select **同时删除分类内的提示词** to permanently delete its prompts and their recent activity as well.
 - Follow the Codex theme or choose light or dark mode. All chats share the collection and appearance setting.
 
 ## Updates and local data

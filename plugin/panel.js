@@ -177,9 +177,59 @@ function render() {
   const found=state.prompts.filter(p=>(category==='全部'||p.category===category)&&
      (q?(p.title+' '+p.body).toLowerCase().includes(q):category!=='全部'||p.saved));
   const title=el('h2','section-title',q?'搜索结果':category==='全部'?'我的收藏':categoryLabel(category));
-  title.append(el('span','count',found.length));list.append(title,...found.map(p=>makeRow(p)));
+  title.append(el('span','count',found.length));
+  const heading=el('div','list-heading'),bulk=button('批量处理',()=>openBulk(found));
+  bulk.disabled=!found.length;bulk.setAttribute('aria-haspopup','dialog');
+  heading.append(title,bulk);list.append(heading,...found.map(p=>makeRow(p)));
   if(!found.length)list.append(el('p','empty',q?'没有找到匹配的提示词。':'这里还没有提示词。'),
       button(q?'清除搜索':'收藏一条',()=>{if(q){$('query').value='';render();$('query').focus();}else openCapture();}));
+}
+function openBulk(prompts){
+  const dialog=$('bulk-dialog'),form=$('bulk-form'),all=$('bulk-all'),items=$('bulk-items');
+  const operation=$('bulk-operation'),target=$('bulk-target'),apply=$('bulk-apply');
+  const revision=state.revision;
+  form.reset();
+  const checks=prompts.map(p=>{
+    const label=el('label','check-row'),input=el('input');
+    input.type='checkbox';input.value=p.id;
+    label.append(input,el('span','',p.title),el('small','',categoryLabel(p.category)));
+    return label;
+  });
+  items.replaceChildren(...checks);
+  const inputs=Array.from(items.querySelectorAll('input'));
+  const placeholder=new Option('选择目标分类','');placeholder.disabled=true;
+  target.replaceChildren(placeholder,...[...state.categories,''].map(c=>new Option(categoryLabel(c),c)));
+  target.selectedIndex=0;
+  function update(){
+    const count=inputs.filter(input=>input.checked).length;
+    all.checked=count===inputs.length;all.indeterminate=count>0&&!all.checked;
+    $('bulk-count').textContent='已选 '+count+' / '+inputs.length+' 条';
+    $('bulk-target-label').hidden=operation.value!=='move';
+    apply.disabled=!count || !operation.value || (operation.value==='move' && target.selectedIndex===0);
+    apply.textContent=operation.value==='delete'?'删除所选…':'应用';
+  }
+  all.onchange=()=>{for(const input of inputs)input.checked=all.checked;};
+  form.onchange=update;
+  $('bulk-close').onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(form.inert)e.preventDefault();};
+  form.onsubmit=async e=>{
+    e.preventDefault();if(apply.disabled || form.inert)return;
+    const ids=inputs.filter(input=>input.checked).map(input=>input.value);
+    const data={ids,operation:operation.value};
+    if(data.operation==='delete'){
+      confirmDeletion({title:'删除所选提示词',detail:'永久删除选中的 '+ids.length+' 条提示词及其最近使用记录？',
+                       action:'bulk_prompts',data,revision});
+      return;
+    }
+    if(data.operation==='move')data.category=target.value;
+    form.inert=true;$('bulk-close').disabled=true;
+    try{
+      await change('bulk_prompts',data,revision);
+      message('已处理 '+ids.length+' 条提示词。');
+    }catch(err){await reload();message(err.message,true);}
+    finally{form.inert=false;$('bulk-close').disabled=false;dialog.close();}
+  };
+  update();dialog.showModal();
 }
 function itemMenu(p){
   const dialog=$('item-menu');clearError(dialog);$('item-name').textContent=p.title;
@@ -196,29 +246,36 @@ function itemMenu(p){
     }),'danger'));
   dialog.showModal();
 }
-function confirmDeletion({title,detail,action,data,revision}){
+function confirmDeletion({title,detail,action,data,revision,categoryCount=0}){
   const dialog=$('delete-dialog'),yes=$('delete-yes'),cancel=$('delete-cancel');
+  const cascade=$('cascade-check'),isCategory=action==='delete_category';
+  cascade.checked=false;
+  $('cascade-option').hidden=!isCategory || categoryCount===0;
   $('delete-title').textContent=title;
   $('delete-detail').textContent=detail;
+  cascade.onchange=()=>{
+    $('delete-detail').textContent=cascade.checked?'永久删除分类「'+data.category+'」、其中的 '+categoryCount+' 条提示词及其最近使用记录？':detail;
+  };
   cancel.onclick=()=>dialog.close();
   dialog.oncancel=e=>{if(yes.disabled)e.preventDefault();};
   yes.onclick=async()=>{
-    yes.disabled=cancel.disabled=true;
+    yes.disabled=cancel.disabled=cascade.disabled=true;
     try{
-      await change(action,data,revision);
+      await change(action,isCategory?{...data,deletePrompts:cascade.checked}:data,revision);
       dialog.close();
-      if(action==='delete_category') manageRows();
-      else $('item-menu').close();
-      message(action==='delete_category'?'已删除分类。':'已删除提示词。');
+      if(isCategory)manageRows();
+      else $(action==='bulk_prompts'?'bulk-dialog':'item-menu').close();
+      if(isCategory)message(cascade.checked?'已删除分类和 '+categoryCount+' 条提示词。':'已删除分类。');
+      else message(action==='bulk_prompts'?'已删除 '+data.ids.length+' 条提示词。':'已删除提示词。');
     }catch(err){
       await reload();
       dialog.close();
-      if(action==='delete_category'){
+      if(isCategory){
         manageRows();inlineError($('manage'),err);
       }else{
-        $('item-menu').close();message(err.message,true);
+        $(action==='bulk_prompts'?'bulk-dialog':'item-menu').close();message(err.message,true);
       }
-    }finally{yes.disabled=cancel.disabled=false;}
+    }finally{yes.disabled=cancel.disabled=cascade.disabled=false;}
   };
   dialog.showModal();cancel.focus();
 }
@@ -281,7 +338,7 @@ function manageRows(){
       const count=state.prompts.filter(p=>p.category===c).length;
       const destination=c==='未分类'?'未分类':categoryLabel('');
       const detail='确认删除分类「'+c+'」？'+(count?'其中的 '+count+' 条提示词将保留在「'+destination+'」。':'');
-      confirmDeletion({title:'删除分类',detail,action:'delete_category',data:{category:c},revision:state.revision});
+      confirmDeletion({title:'删除分类',detail,action:'delete_category',data:{category:c},revision:state.revision,categoryCount:count});
     },'danger');
     remove.setAttribute('aria-label','删除分类「'+c+'」');row.append(remove);box.append(row);
   });

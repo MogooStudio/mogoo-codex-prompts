@@ -56,6 +56,35 @@ def text(args, key):
     return value
 
 
+def remove_prompts(state, ids):
+    state["prompts"] = [p for p in state["prompts"] if p["id"] not in ids]
+    state["recent"] = [i for i in state["recent"] if i not in ids]
+
+
+def bulk_prompts(state, args):
+    ids = args.get("ids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        raise ValueError("请选择要处理的提示词。")
+    ids = set(ids)
+    selected = [p for p in state["prompts"] if p["id"] in ids]
+    if len(selected) != len(ids):
+        raise ValueError("部分提示词已不存在，请重新选择。")
+    operation = args.get("operation")
+    if operation == "delete":
+        remove_prompts(state, ids)
+    elif operation == "move":
+        category = args.get("category")
+        if category != "" and category not in state["categories"]:
+            raise ValueError("请重新选择目标分类。")
+        for prompt in selected:
+            prompt["category"] = category
+    elif operation in ("favorite", "unfavorite"):
+        for prompt in selected:
+            prompt["saved"] = operation == "favorite"
+    else:
+        raise ValueError("请选择批量操作。")
+
+
 def mutate(state, action, args):
     categories, prompts = state["categories"], state["prompts"]
     if action == "appearance":
@@ -87,8 +116,11 @@ def mutate(state, action, args):
         categories.remove(category)
         if state.get("lastCaptureCategory") == category:
             state["lastCaptureCategory"] = ""
-        for prompt in prompts:
-            if prompt["category"] == category:
+        members = [p for p in prompts if p["category"] == category]
+        if args.get("deletePrompts") is True:
+            remove_prompts(state, {p["id"] for p in members})
+        else:
+            for prompt in members:
                 prompt["category"] = ""
     elif action == "move_category":
         idx = categories.index(args.get("category"))
@@ -109,8 +141,9 @@ def mutate(state, action, args):
             find_prompt(prompts, args).update(values)
     elif action == "delete_prompt":
         prompt = find_prompt(prompts, args)
-        prompts.remove(prompt)
-        state["recent"] = [i for i in state["recent"] if i != prompt["id"]]
+        remove_prompts(state, {prompt["id"]})
+    elif action == "bulk_prompts":
+        bulk_prompts(state, args)
     elif action in ("use", "favorite"):
         prompt = find_prompt(prompts, args)
         if action == "use":
