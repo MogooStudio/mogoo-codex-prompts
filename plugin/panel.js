@@ -64,7 +64,7 @@ function adopt(next) {
   state=next;
   theme=state.appearance;
   applyTheme();
-  if (!state.categories.includes(category)) category='全部';
+  if (!filterCategories().includes(category)) category='全部';
   render();
 }
 async function reload() {
@@ -132,7 +132,7 @@ function makeRow(p,fromHistory=false) {
   row.setAttribute('aria-label',verb+'：'+p.title);
   const body=p.body.trim(),prefix=body.split(/\r?\n/).slice(0,2).join('\n').slice(0,64);
   const preview=el('span','excerpt',prefix+(body!==prefix?'…':''));
-  row.append(el('span','meta',p.category),title,preview);
+  row.append(el('span','meta',categoryLabel(p.category)),title,preview);
   const actions=el('div','row-actions');
   if(body!==prefix){
     const full=el('pre','full-body',p.body);full.hidden=true;
@@ -147,17 +147,25 @@ function makeRow(p,fromHistory=false) {
   }
   item.append(actions);return item;
 }
+function categoryLabel(name) {
+  return name || (state.categories.includes('未分类') ? '未分类（系统）' : '未分类');
+}
+function filterCategories() {
+  const names=['全部',...state.categories];
+  if(state.prompts.some(p=>p.category==='')) names.push('');
+  return names;
+}
 function render() {
   if(!state)return;
   const nav=document.querySelector('.filters'),list=$('list');
   nav.replaceChildren();list.replaceChildren();
-  for(const name of ['全部',...state.categories]){
-    const tab=button(name,()=>{category=name;render();},'tab');tab.setAttribute('aria-pressed',String(name===category));nav.append(tab);
+  for(const name of filterCategories()){
+    const tab=button(categoryLabel(name),()=>{category=name;render();},'tab');tab.setAttribute('aria-pressed',String(name===category));nav.append(tab);
   }
   const q=$('query').value.trim().toLowerCase();
   const found=state.prompts.filter(p=>(category==='全部'||p.category===category)&&
      (q?(p.title+' '+p.body).toLowerCase().includes(q):category!=='全部'||p.saved));
-  const title=el('h2','section-title',q?'搜索结果':category==='全部'?'我的收藏':category);
+  const title=el('h2','section-title',q?'搜索结果':category==='全部'?'我的收藏':categoryLabel(category));
   title.append(el('span','count',found.length));list.append(title,...found.map(p=>makeRow(p)));
   if(!found.length)list.append(el('p','empty',q?'没有找到匹配的提示词。':'这里还没有提示词。'),
       button(q?'清除搜索':'收藏一条',()=>{if(q){$('query').value='';render();$('query').focus();}else openCapture();}));
@@ -170,12 +178,42 @@ function itemMenu(p){
     button(p.saved?'移出我的收藏':'加入我的收藏',async()=>{
       try{await change('favorite',{id:p.id},revision);dialog.close();message('已更新收藏。');}
       catch(e){inlineError(dialog,e);await reload();}
-    }));
+    }), button('删除提示词',()=>confirmDeletion({
+      title:'删除提示词', detail:'确认永久删除「'+p.title+'」？这条提示词也会从最近使用中移除。',
+      action:'delete_prompt', data:{id:p.id}, revision
+    }),'danger'));
   dialog.showModal();
 }
+function confirmDeletion({title,detail,action,data,revision}){
+  const dialog=$('delete-dialog'),yes=$('delete-yes'),cancel=$('delete-cancel');
+  $('delete-title').textContent=title;
+  $('delete-detail').textContent=detail;
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(yes.disabled)e.preventDefault();};
+  yes.onclick=async()=>{
+    yes.disabled=cancel.disabled=true;
+    try{
+      await change(action,data,revision);
+      dialog.close();
+      if(action==='delete_category') manageRows();
+      else $('item-menu').close();
+      message(action==='delete_category'?'已删除分类。':'已删除提示词。');
+    }catch(err){
+      await reload();
+      dialog.close();
+      if(action==='delete_category'){
+        manageRows();inlineError($('manage'),err);
+      }else{
+        $('item-menu').close();message(err.message,true);
+      }
+    }finally{yes.disabled=cancel.disabled=false;}
+  };
+  dialog.showModal();cancel.focus();
+}
 function options(selected){
-  const select=$('capture-category');select.replaceChildren(...state.categories.map(c=>new Option(c,c)));
-  select.value=state.categories.includes(selected)?selected:state.categories[0];
+  const names=[...state.categories,''];
+  const select=$('capture-category');select.replaceChildren(...names.map(c=>new Option(categoryLabel(c),c)));
+  select.value=names.includes(selected)?selected:names[0];
 }
 function openCapture(p=null,copy=false){
   if(!state)return;
@@ -186,7 +224,7 @@ function openCapture(p=null,copy=false){
   form.elements.title.value=p?p.title:titleDraft;
   $('capture-body').value=p?p.body:bodyDraft;
   $('capture-body').setCustomValidity('');
-  options(p?p.category:captureCategory||category);$('capture').showModal();
+  options(p?p.category:(captureCategory??category));$('capture').showModal();
 }
 let bodyDraft='';
 $('capture').onclose=()=>{
@@ -221,7 +259,13 @@ function manageRows(){
       b.disabled=i+step<0||i+step>=state.categories.length;
       b.setAttribute('aria-label',(step<0?'上移':'下移')+c);row.append(b);
     }
-    box.append(row);
+    const remove=button('删除',()=>{
+      const count=state.prompts.filter(p=>p.category===c).length;
+      const destination=c==='未分类'?'未分类':categoryLabel('');
+      const detail='确认删除分类「'+c+'」？'+(count?'其中的 '+count+' 条提示词将保留在「'+destination+'」。':'');
+      confirmDeletion({title:'删除分类',detail,action:'delete_category',data:{category:c},revision:state.revision});
+    },'danger');
+    remove.setAttribute('aria-label','删除分类「'+c+'」');row.append(remove);box.append(row);
   });
 }
 $('add-category').onclick=()=>{if(state){clearError($('manage'));manageRows();$('manage').showModal();}};

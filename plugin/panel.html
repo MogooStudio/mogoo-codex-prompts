@@ -44,6 +44,7 @@ dialog :is(textarea,select,input){font-size:16px}.field-head{display:flex;align-
 dialog input::placeholder,dialog textarea::placeholder{color:var(--muted);opacity:1}
 #notice{font-size:13px;color:var(--sub)}footer{min-height:44px}.row-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}.item-menu{font-size:16px;min-width:32px;line-height:24px;border-radius:4px;color:var(--sub)}.item-menu:hover{background:var(--pale)}.manage-row{display:flex;align-items:center;gap:4px;margin:6px 0}.manage-row span{flex:1;overflow-wrap:anywhere}.manage-row button,#item-options button{min-height:32px;color:var(--accent)}#item-options button{display:block;width:100%;text-align:left}button:disabled{opacity:.5;cursor:default}.inline-error{color:var(--error)}
 
+.manage-row .danger,#item-options .danger,.actions .danger{color:var(--error)}#delete-detail{overflow-wrap:anywhere}
 footer{display:flex;align-items:center;gap:6px}#version-open{margin-left:auto;white-space:nowrap;color:var(--accent);font-size:12px}
 #update-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--pale);padding:8px}#update-dialog .option{display:flex;align-items:center;gap:6px}#update-auto{width:auto;margin:0}#update-dialog a{color:var(--accent)}
 
@@ -133,6 +134,10 @@ dialog h2,.inline-error,.category-error{overflow-wrap:anywhere}
 <textarea id="capture-body" name="body" required placeholder="粘贴想留下的指令" autofocus></textarea><label>标题 <span class="optional">（选填）</span><input name="title" placeholder="默认取正文首行"></label><div class="category-head"><label for="capture-category">分类</label><button class="add-category" type="button" id="capture-add-category">＋ 新建分类</button></div><select name="category" id="capture-category"></select><div class="actions"><button type="button" id="cancel">关闭</button><button class="primary">收藏</button></div></form></dialog>
 <dialog id="manage" aria-labelledby="manage-title"><div class="recent-head"><h2 id="manage-title">管理分类</h2><form method="dialog"><button>完成</button></form></div><div id="category-list"></div><button class="text-action" id="manage-add">＋ 新建分类</button></dialog>
 <dialog id="item-menu" aria-labelledby="item-name"><h2 id="item-name">提示词操作</h2><div id="item-options"></div><form class="actions" method="dialog"><button>关闭</button></form></dialog>
+<dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-detail">
+<h2 id="delete-title"></h2><p id="delete-detail"></p>
+<div class="actions"><button id="delete-cancel" autofocus>取消</button><button id="delete-yes" class="danger">确认删除</button></div>
+</dialog>
 <dialog id="category-dialog" aria-labelledby="cat-title">
 <form id="category-form"><h2 id="cat-title">新建分类</h2>
 <label>分类名称<input id="cat-name" maxlength="40" required autofocus placeholder="例如：测试"></label>

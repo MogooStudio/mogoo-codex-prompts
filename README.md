@@ -41,8 +41,8 @@ If you previously installed `mogoo-codex-prompts@mogoo-codex-prompts`, open the 
 ## Features
 
 - Search titles and text, browse favorites by category, or reopen a prompt from **最近使用** (Recently used).
-- Use a prompt’s **•••** menu to edit it, change its category, duplicate it, or toggle its favorite status.
-- Create categories while saving. Rename or reorder them in **管理分类** (Manage categories).
+- Use a prompt’s **•••** menu to edit, move, duplicate, or unfavorite it. Choose **删除提示词** (Delete prompt) and confirm to permanently remove the prompt and its recent activity.
+- Create categories while saving. In **管理分类** (Manage categories), you can rename, reorder, or delete them. Prompts from a deleted category appear under **未分类** (Uncategorized) and keep their favorite status.
 - Follow the Codex theme or choose light or dark mode. All chats share the collection and appearance setting.
 
 ## Updates and local data

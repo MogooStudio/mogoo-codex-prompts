@@ -56,6 +56,14 @@ def mutate(state, action, args):
             for prompt in prompts:
                 if prompt["category"] == old:
                     prompt["category"] = label
+    elif action == "delete_category":
+        category = args.get("category")
+        if category not in categories:
+            raise ValueError("分类不存在。")
+        categories.remove(category)
+        for prompt in prompts:
+            if prompt["category"] == category:
+                prompt["category"] = ""
     elif action == "move_category":
         idx = categories.index(args.get("category"))
         step = args.get("step")
@@ -64,7 +72,7 @@ def mutate(state, action, args):
         categories[idx], categories[idx+step] = categories[idx+step], categories[idx]
     elif action in ("create", "edit"):
         category = args.get("category")
-        if category not in categories:
+        if category != "" and category not in categories:
             raise ValueError("请重新选择分类。")
         body = text(args, "body")
         values = dict(body=body, title=text(args, "title").strip(), category=category)
@@ -72,6 +80,10 @@ def mutate(state, action, args):
             prompts.insert(0, dict(id=uuid4().hex, saved=True, **values))
         else:
             find_prompt(prompts, args).update(values)
+    elif action == "delete_prompt":
+        prompt = find_prompt(prompts, args)
+        prompts.remove(prompt)
+        state["recent"] = [i for i in state["recent"] if i != prompt["id"]]
     elif action in ("use", "favorite"):
         prompt = find_prompt(prompts, args)
         if action == "use":
