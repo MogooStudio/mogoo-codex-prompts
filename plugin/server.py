@@ -3,9 +3,11 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from subprocess import SubprocessError
 import sys
 from uuid import uuid4
 
+import git_context
 import plugin_update
 
 PANEL_TITLE = "Mogoo 常用提示词"
@@ -23,7 +25,7 @@ SEEDS = [
 
 
 def initial():
-    return dict(categories=["审查", "开发", "发布"], recent=[], revision=0, appearance="auto",
+    return dict(categories=["审查", "开发", "发布"], recent=[], revision=0, appearance="auto", lastCaptureCategory=None,
                 prompts=[dict(id=i, title=t, body=b, category=c, saved=True) for i, t, b, c in SEEDS])
 
 
@@ -53,6 +55,8 @@ def mutate(state, action, args):
             categories.append(label)
         else:
             categories[categories.index(old)] = label
+            if state.get("lastCaptureCategory") == old:
+                state["lastCaptureCategory"] = label
             for prompt in prompts:
                 if prompt["category"] == old:
                     prompt["category"] = label
@@ -61,6 +65,8 @@ def mutate(state, action, args):
         if category not in categories:
             raise ValueError("分类不存在。")
         categories.remove(category)
+        if state.get("lastCaptureCategory") == category:
+            state["lastCaptureCategory"] = ""
         for prompt in prompts:
             if prompt["category"] == category:
                 prompt["category"] = ""
@@ -78,6 +84,7 @@ def mutate(state, action, args):
         values = dict(body=body, title=text(args, "title").strip(), category=category)
         if action == "create":
             prompts.insert(0, dict(id=uuid4().hex, saved=True, **values))
+            state["lastCaptureCategory"] = category
         else:
             find_prompt(prompts, args).update(values)
     elif action == "delete_prompt":
@@ -110,6 +117,11 @@ def collection(action, args):
             db.execute("CREATE TABLE IF NOT EXISTS collection (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
             row = db.execute("SELECT data FROM collection WHERE id=1").fetchone()
             state = json.loads(row[0]) if row else initial()
+            if "lastCaptureCategory" not in state:
+                # Older collections keep user-created prompts newest first.
+                seed_ids = {seed[0] for seed in SEEDS}
+                state["lastCaptureCategory"] = next(
+                    (p["category"] for p in state["prompts"] if p["id"] not in seed_ids), None)
             if action != "list":
                 mutate(state, action, args)
                 if action not in ("use", "appearance"):
@@ -158,8 +170,15 @@ def dispatch(method, params):
                       required=["action"], additionalProperties=False)
         return {"tools": [descriptor("prompts_panel", "打开当前聊天的常用提示词面板。", empty, entry) | {"title": PANEL_TITLE},
                           descriptor("prompts_update", "查看版本和管理插件更新。", schema, {"ui":{"visibility":["app"]}}),
+                          descriptor("prompts_git_context", "读取当前聊天的仓库和本地分支。", empty, {"ui":{"visibility":["app"]}}),
                           descriptor("prompts_collection", "读取和更新本机收藏。", schema, {"ui":{"visibility":["app"]}})]}
     if method == "tools/call":
+        if params.get("name") == "prompts_git_context":
+            try:
+                return result(git_context.repository((params.get("_meta") or {}).get("threadId")))
+            except (OSError, SubprocessError, ValueError) as exc:
+                msg = str(exc) if isinstance(exc, ValueError) else "读取仓库失败，请确认 Git 可用后重新打开。"
+                return {"isError": True, "content": [{"type": "text", "text": msg}]}
         if params.get("name") == "prompts_panel":
             payload = result({"threadId": (params.get("_meta") or {}).get("threadId")})
             payload["_meta"] = {"ui": {"resourceUri":URI}}

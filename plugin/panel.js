@@ -4,7 +4,7 @@ const pending = new Map();
 let sequence = 0, initialized = false, threadId = null, hostTheme = null, canDraft = false;
 let state = null, category = '全部', editing = null, editingRevision = 0;
 let categorySource = null, categoryRevision = 0, writeBusy = false;
-let theme = 'auto', titleDraft = '', captureCategory = null;
+let theme = 'auto', titleDraft = '', draftCategory = null;
 const media = matchMedia('(prefers-color-scheme: dark)');
 
 function message(text, retry = false) {
@@ -37,13 +37,17 @@ window.addEventListener('message', event => {
   } else if (m.method === 'ui/notifications/tool-result' && m.params?.structuredContent &&
              Object.hasOwn(m.params.structuredContent,'threadId')) {
     const owner=m.params.structuredContent.threadId || null;
-    if(threadId!==owner)insertionEpoch++;
+    if(threadId!==owner){
+      insertionEpoch++;
+      if($('git-dialog').open)$('git-dialog').close();
+    }
     threadId=owner;
     if (state) readyMessage();
   } else if (m.method === 'ui/notifications/host-context-changed') {
     hostContext(m.params);
   } else if (m.method === 'ui/resource-teardown') {
     threadId = null; initialized = false;
+    if($('git-dialog').open)$('git-dialog').close();
     if (m.id != null) parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*');
   }
 });
@@ -119,7 +123,10 @@ async function insertOne(p) {
   } catch(error){
     insertionEpoch++;message(error.message+' 请检查当前草稿后再试。');return;
   }
-  try{await change('use',{id:p.id});message('已填入当前聊天草稿。');}
+  try{
+    if(p.id)await change('use',{id:p.id});
+    message('已填入当前聊天草稿。');
+  }
   catch{message('已填入草稿。最近使用记录更新失败。',true);}
 }
 function makeRow(p,fromHistory=false) {
@@ -224,21 +231,26 @@ function openCapture(p=null,copy=false){
   form.elements.title.value=p?p.title:titleDraft;
   $('capture-body').value=p?p.body:bodyDraft;
   $('capture-body').setCustomValidity('');
-  options(p?p.category:(captureCategory??category));$('capture').showModal();
+  let selected=state.lastCaptureCategory??category;
+  if(draftCategory==='' || state.categories.includes(draftCategory)) selected=draftCategory;
+  options(p?p.category:selected);$('capture').showModal();
 }
 let bodyDraft='';
 $('capture').onclose=()=>{
-  if(!editing){bodyDraft=$('capture-body').value;titleDraft=$('capture-form').elements.title.value;captureCategory=$('capture-category').value;}
+  if(!editing){
+    bodyDraft=$('capture-body').value;titleDraft=$('capture-form').elements.title.value;
+    draftCategory=bodyDraft||titleDraft?$('capture-category').value:null;
+  }
 };
 $('cancel').onclick=()=>$('capture').close();
 $('capture-body').oninput=()=>$('capture-body').setCustomValidity('');
 $('capture-form').onsubmit=async e=>{
   e.preventDefault();if(writeBusy)return;
-  const form=e.target,body=form.elements.body.value;
+  const form=e.target,body=form.elements.body.value,selectedCategory=form.elements.category.value;
   if(!body.trim()){form.elements.body.setCustomValidity('请输入正文。');form.elements.body.reportValidity();return;}
   try{
-    await change(editing?'edit':'create',{id:editing,body,title:form.elements.title.value.trim()||body.trim().split(/\r?\n/)[0],category:form.elements.category.value},editingRevision);
-    category=form.elements.category.value;$('query').value='';form.reset();$('capture').close();render();message('已保存到本机。');
+    await change(editing?'edit':'create',{id:editing,body,title:form.elements.title.value.trim()||body.trim().split(/\r?\n/)[0],category:selectedCategory},editingRevision);
+    category=selectedCategory;$('query').value='';form.reset();$('capture').close();render();message('已保存到本机。');
   }catch(err){inlineError($('capture'),err);await reload();if(!editing)editingRevision=state.revision;}
 };
 function categoryDialog(old=null){
@@ -291,6 +303,49 @@ $('appearance-dialog').onchange=async e=>{
   catch(err){inlineError($('appearance-dialog'),err);$('appearance-dialog').querySelector('input[value="'+theme+'"]').checked=true;}
 };
 $('new').onclick=()=>openCapture();
+let gitRepo=null,gitRead=0;
+function renderGitPhrase(){
+  const option=$('git-template').selectedOptions[0],field=option.dataset.field;
+  const value=$('git-value').value.trim();
+  $('git-field').hidden=!field;
+  $('git-field-name').textContent=field||'';
+  if(field==='分支名')$('git-value').setAttribute('list','git-branches');
+  else $('git-value').removeAttribute('list');
+  $('git-preview').textContent=field?option.value.replace('XXX',()=>value||'〈'+field+'〉'):option.value;
+  $('git-copy').disabled=!!field&&!value;
+  $('git-fill').hidden=!available();
+  $('git-fill').disabled=$('git-copy').disabled || !gitRepo || gitRepo.threadId!==threadId;
+}
+$('git-open').onclick=async()=>{
+  const dialog=$('git-dialog'),ticket=++gitRead;
+  gitRepo=null;
+  $('git-template').selectedIndex=0;$('git-value').value='';
+  $('git-branches').replaceChildren();clearError(dialog);
+  $('git-context').textContent='正在读取当前聊天的仓库…';
+  renderGitPhrase();dialog.showModal();
+  try{
+    const reply=await request('tools/call',{name:'prompts_git_context',arguments:{}});
+    if(ticket!==gitRead || !dialog.open)return;
+    if(reply?.isError || !reply?.structuredContent?.name)throw Error(reply?.content?.[0]?.text||'无法读取当前仓库。');
+    gitRepo=reply.structuredContent;
+    $('git-context').textContent=gitRepo.name+' · '+(gitRepo.branch||'分离的 HEAD');
+    $('git-branches').replaceChildren(...gitRepo.branches.map(b=>new Option(b,b)));
+    renderGitPhrase();
+  }catch(err){if(ticket===gitRead && dialog.open)$('git-context').textContent=err.message;}
+};
+$('git-template').onchange=()=>{
+  $('git-value').value='';clearError($('git-dialog'));renderGitPhrase();
+  if(!$('git-field').hidden)$('git-value').focus();
+};
+$('git-value').oninput=renderGitPhrase;
+$('git-copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('git-preview').textContent);$('git-dialog').close();message('已复制 Git 常用语。');}
+  catch{inlineError($('git-dialog'),Error('复制未成功，可选中预览文字复制。'));}
+};
+$('git-fill').onclick=()=>{
+  if(!available() || $('git-fill').disabled)return;
+  $('git-dialog').close();insert({body:$('git-preview').textContent});
+};
 $('recent-trigger').onclick=()=>{
   if(!state)return;
   const items=$('recent-items');items.replaceChildren();

@@ -35,11 +35,12 @@ If you previously installed `mogoo-codex-prompts@mogoo-codex-prompts`, open the 
 ## First use
 
 1. Open a new Codex chat and select **Mogoo 常用提示词** in the sidebar, or type `打开常用提示词面板`. The panel uses Chinese labels.
-2. Choose **快速收藏** (Quick save), paste a prompt, and save it. Leave the title blank to use the first nonempty line.
+2. Choose **快速收藏** (Quick save), paste a prompt, and save it. Leave the title blank to use the first nonempty line. Quick save remembers the last category you saved to, even in a new chat.
 3. Click the saved prompt. Its text appears after anything already in the current draft. Edit it and send when ready. If the chat does not support inserting drafts, the panel offers **复制** (Copy).
 
 ## Features
 
+- Open **Git 常用语** (Git phrases) in the footer to see this chat’s repository and branch. Choose from six phrases, supply a task name or local branch when needed, then copy the text or insert it into the draft. Copy also works without a repository.
 - Search titles and text, browse favorites by category, or reopen a prompt from **最近使用** (Recently used).
 - Use a prompt’s **•••** menu to edit, move, duplicate, or unfavorite it. Choose **删除提示词** (Delete prompt) and confirm to permanently remove the prompt and its recent activity.
 - Create categories while saving. In **管理分类** (Manage categories), you can rename, reorder, or delete them. Prompts from a deleted category appear under **未分类** (Uncategorized) and keep their favorite status.
