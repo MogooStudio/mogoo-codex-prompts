@@ -56,7 +56,7 @@ media.addEventListener('change',applyTheme);
 applyTheme();
 function readyMessage(){
   message(threadId && canDraft ? '点击提示词，追加到当前聊天草稿。' : '当前聊天未提供草稿入口，可复制提示词。');
-  render();
+  if (renderedDraftAvailable !== available()) render();
 }
 let readTicket = 0;
 async function dataCall(action, data = {}) {
@@ -66,6 +66,9 @@ async function dataCall(action, data = {}) {
   return result.structuredContent;
 }
 function adopt(next) {
+  // Focus refreshes can finish between pointerdown and click on a prompt.
+  // Keep its button mounted when only history or appearance has changed.
+  const listChanged = !state || state.revision !== next.revision;
   state=next;
   if (!$('template-grid').childElementCount) {
     for (const name of Object.keys(state.templateCollections || {})) {
@@ -78,7 +81,7 @@ function adopt(next) {
   theme=state.appearance;
   applyTheme();
   if (!filterCategories().includes(category)) category='全部';
-  render();
+  if (listChanged || renderedDraftAvailable !== available()) render();
 }
 async function reload() {
   const ticket=++readTicket;
@@ -129,16 +132,15 @@ async function insertOne(id,body,copy) {
     return;
   }
   try {
+    message('正在填入当前聊天草稿…');
     const result=await request('ui/message',{role:'user',content:[{type:'text',text:body}],
         _meta:{'openai/message':{target:'active',send:false}}});
     if(result?.isError)throw Error('宿主拒绝了填入请求。');
   } catch(error){
     insertionEpoch++;message(error.message+' 请检查当前草稿后再试。');return;
   }
-  try{
-    await change('use',{id});
-    message('已填入当前聊天草稿。');
-  }
+  message('已填入当前聊天草稿。');
+  try{await change('use',{id});}
   catch{message('已填入草稿。最近使用记录更新失败。',true);}
 }
 function makeRow(p,dialog=null) {
@@ -192,8 +194,10 @@ function filterCategories() {
   if(state.prompts.some(p=>p.category==='')) names.push('');
   return names;
 }
+let renderedDraftAvailable = false;
 function render() {
   if(!state)return;
+  renderedDraftAvailable = available();
   const nav=document.querySelector('.filters'),list=$('list');
   nav.replaceChildren();list.replaceChildren();
   for(const name of filterCategories()){
