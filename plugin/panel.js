@@ -240,7 +240,6 @@ function openBulk(prompts){
   }
   all.onchange=()=>{for(const input of inputs)input.checked=all.checked;};
   form.onchange=update;
-  $('bulk-close').onclick=()=>dialog.close();
   dialog.oncancel=e=>{if(form.inert)e.preventDefault();};
   form.onsubmit=async e=>{
     e.preventDefault();if(apply.disabled || form.inert)return;
@@ -252,12 +251,12 @@ function openBulk(prompts){
       return;
     }
     if(data.operation==='move')data.category=target.value;
-    form.inert=true;$('bulk-close').disabled=true;
+    form.inert=true;
     try{
       await change('bulk_prompts',data,revision);
       message('已处理 '+ids.length+' 条提示词。');
     }catch(err){await reload();message(err.message,true);}
-    finally{form.inert=false;$('bulk-close').disabled=false;dialog.close();}
+    finally{form.inert=false;dialog.close();}
   };
   update();dialog.showModal();
 }
@@ -335,7 +334,6 @@ $('capture').onclose=()=>{
     draftCategory=bodyDraft||titleDraft?$('capture-category').value:null;
   }
 };
-$('cancel').onclick=()=>$('capture').close();
 $('capture-body').oninput=()=>$('capture-body').setCustomValidity('');
 $('capture-form').onsubmit=async e=>{
   e.preventDefault();if(writeBusy)return;
