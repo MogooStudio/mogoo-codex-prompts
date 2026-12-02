@@ -40,6 +40,7 @@ If you previously installed `mogoo-codex-prompts@mogoo-codex-prompts`, open the 
 
 ## Features
 
+- Browse 20 built-in prompts across 10 collections under **提示词模板** (Prompt templates). Scroll horizontally through two rows of three cards at a time. Open a collection and scroll through its prompts to insert one into your draft or copy it.
 - The **Git** category contains six prompts you can search, edit, favorite, move, or delete. They are added once on upgrade and appear on your favorites page only if you favorite them.
 - Any prompt can use placeholders. Type them or choose **插入占位符** (Insert placeholder) in the editor. When you use or copy a prompt, `{当前仓库}` and `{当前分支}` expand to the current chat’s repository name and branch. Use `{选择分支}` to pick or type a local branch and `{任务名}` to enter a task name.
 - Search titles and text, browse favorites by category, or reopen a prompt from **最近使用** (Recently used).

@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import git_context
 import plugin_update
+from prompt_templates import COLLECTIONS as TEMPLATE_COLLECTIONS
 
 PANEL_TITLE = "Mogoo 常用提示词"
 URI = "ui://mogoo-codex-prompts/panel.html"
@@ -144,12 +145,13 @@ def mutate(state, action, args):
         remove_prompts(state, {prompt["id"]})
     elif action == "bulk_prompts":
         bulk_prompts(state, args)
-    elif action in ("use", "favorite"):
+    elif action == "use":
+        templates = [p for group in TEMPLATE_COLLECTIONS.values() for p in group]
+        prompt = find_prompt(prompts + templates, args)
+        state["recent"] = [prompt["id"]] + [i for i in state["recent"] if i != prompt["id"]]
+    elif action == "favorite":
         prompt = find_prompt(prompts, args)
-        if action == "use":
-            state["recent"] = [prompt["id"]] + [i for i in state["recent"] if i != prompt["id"]]
-        else:
-            prompt["saved"] = not prompt["saved"]
+        prompt["saved"] = not prompt["saved"]
     else:
         raise ValueError("未知操作。")
 
@@ -185,7 +187,7 @@ def collection(action, args):
                     state["revision"] += 1
             if not row or migrated or action != "list":
                 db.execute("INSERT OR REPLACE INTO collection VALUES (1,?)", (json.dumps(state, ensure_ascii=False),))
-        return state
+        return state | {"templateCollections": TEMPLATE_COLLECTIONS}
     finally:
         db.close()
 

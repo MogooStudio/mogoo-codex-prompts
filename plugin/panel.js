@@ -67,6 +67,14 @@ async function dataCall(action, data = {}) {
 }
 function adopt(next) {
   state=next;
+  if (!$('template-grid').childElementCount) {
+    for (const name of Object.keys(state.templateCollections || {})) {
+      const card=button(name,()=>openTemplateCollection(name),'template-card');
+      card.setAttribute('aria-haspopup','dialog');
+      $('template-grid').append(card);
+    }
+    $('template-grid').parentElement.hidden=!$('template-grid').childElementCount;
+  }
   theme=state.appearance;
   applyTheme();
   if (!filterCategories().includes(category)) category='全部';
@@ -133,9 +141,9 @@ async function insertOne(id,body,copy) {
   }
   catch{message('已填入草稿。最近使用记录更新失败。',true);}
 }
-function makeRow(p,fromHistory=false) {
+function makeRow(p,dialog=null) {
   const item=el('div','item'),row=button('',()=>{
-    if(fromHistory)$('recent-dialog').close();
+    if(dialog)dialog.close();
     insert(p);
   },'row');
   const title=el('span','entry-title'),verb=available()?'填入':'复制';
@@ -143,7 +151,8 @@ function makeRow(p,fromHistory=false) {
   row.setAttribute('aria-label',verb+'：'+p.title);
   const body=p.body.trim(),prefix=body.split(/\r?\n/).slice(0,2).join('\n').slice(0,64);
   const preview=el('span','excerpt',prefix+(body!==prefix?'…':''));
-  row.append(el('span','meta',categoryLabel(p.category)),title,preview);
+  if(p.category!=null)row.append(el('span','meta',categoryLabel(p.category)));
+  row.append(title,preview);
   const actions=el('div','row-actions');
   if(body!==prefix){
     const full=el('pre','full-body',p.body);full.hidden=true;
@@ -153,10 +162,27 @@ function makeRow(p,fromHistory=false) {
     });
     toggle.setAttribute('aria-expanded','false');actions.append(toggle);item.append(row,full);
   }else item.append(row);
-  if(!fromHistory){
+  if(!dialog){
     const more=button('•••',()=>itemMenu(p),'item-menu');more.setAttribute('aria-label',p.title+'的操作');actions.append(more);
   }
   item.append(actions);return item;
+}
+const templateGrid=$('template-grid');
+function updateTemplateNavigation() {
+  $('template-prev').disabled=templateGrid.scrollLeft<=1;
+  $('template-next').disabled=templateGrid.scrollLeft+templateGrid.clientWidth>=templateGrid.scrollWidth-1;
+}
+for(const [id,direction] of [['template-prev',-1],['template-next',1]]){
+  $(id).onclick=()=>templateGrid.scrollBy({left:direction*templateGrid.clientWidth});
+}
+templateGrid.addEventListener('scroll',updateTemplateNavigation);
+new ResizeObserver(updateTemplateNavigation).observe(templateGrid);
+function openTemplateCollection(name) {
+  const dialog=$('template-dialog');
+  $('template-title').textContent=name;
+  $('template-items').replaceChildren(...state.templateCollections[name].map(p=>makeRow(p,dialog)));
+  dialog.showModal();
+  $('template-items').scrollTop=0;
 }
 function categoryLabel(name) {
   return name || (state.categories.includes('未分类') ? '未分类（系统）' : '未分类');
@@ -426,7 +452,11 @@ async function resolvePrompt(prompt,owner,current,copy){
 $('recent-trigger').onclick=()=>{
   if(!state)return;
   const items=$('recent-items');items.replaceChildren();
-  for(const id of state.recent){const p=state.prompts.find(x=>x.id===id);if(p)items.append(makeRow(p,true));}
+  const promptsById=new Map(state.prompts.map(p=>[p.id,p]));
+  for(const [name,group] of Object.entries(state.templateCollections || {})){
+    for(const p of group)promptsById.set(p.id,{...p,category:name});
+  }
+  for(const id of state.recent){const p=promptsById.get(id);if(p)items.append(makeRow(p,$('recent-dialog')));}
   if(!items.children.length)items.append(el('p','empty','填入过的提示词会出现在这里。'));
   $('recent-dialog').showModal();
 };
