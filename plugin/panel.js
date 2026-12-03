@@ -1,5 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
+const showTemplateSection = false;
 const pending = new Map();
 let sequence = 0, initialized = false, threadId = null, hostTheme = null, canDraft = false;
 let state = null, category = '全部', editing = null, editingRevision = 0;
@@ -70,7 +71,7 @@ function adopt(next) {
   // Keep its button mounted when only history or appearance has changed.
   const listChanged = !state || state.revision !== next.revision;
   state=next;
-  if (!$('template-grid').childElementCount) {
+  if (showTemplateSection && !$('template-grid').childElementCount) {
     for (const name of Object.keys(state.templateCollections || {})) {
       const card=button(name,()=>openTemplateCollection(name),'template-card');
       card.setAttribute('aria-haspopup','dialog');
