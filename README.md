@@ -6,11 +6,11 @@
 
 Keep the prompts you reuse beside your Codex chat.
 
-Save an instruction once and reuse it across projects. Click a saved prompt to append it to your current draft, then edit and send it from Codex.
+Click a home card or press `1`–`6` in the panel to append a prompt to the current Codex input. Edit the text and send it when ready.
 
-![Mogoo Prompts panel with search, categories, and three saved prompts](design/panel-overview.png)
+![Mogoo Prompts home with six shortcut cards and recently used prompts](design/panel-overview.png)
 
-[Try the interactive demo: append a saved prompt to a draft](https://mogoostudio.github.io/mogoo-codex-prompts/#demo-title)
+[Try the interactive demo](https://mogoostudio.github.io/mogoo-codex-prompts/#demo-title)
 
 ## Install
 
@@ -39,16 +39,17 @@ If you previously installed `mogoo-codex-prompts@mogoo-codex-prompts`, open the 
 ## First use
 
 1. Open a new Codex chat and select **Mogoo 常用提示词** in the sidebar, or type `打开常用提示词面板`. The panel uses Chinese labels.
-2. Choose **快速收藏** (Quick save), paste a prompt, and save it. Leave the title blank to use the first nonempty line. Quick save remembers the last category you saved to, even in a new chat.
-3. Click the saved prompt. Its text appears after anything already in the current draft. Edit it and send when ready. If the chat does not support inserting drafts, the panel offers **复制** (Copy).
+2. Click **＋** in the top right and paste a prompt. Leave the title blank to use the first nonempty line. Create a category or use the last one you saved to.
+3. Enable **设为常用** (Pin to home), choose a position, and click **保存并复用** (Save and reuse). You decide when to send. If the chat cannot accept text, the panel tells you and copies the prompt instead.
 
 ## Features
 
-- The **Git** category contains six prompts you can search, edit, favorite, move, or delete. They are added once on upgrade and appear on your favorites page only if you favorite them.
-- Any prompt can use placeholders. Type them or choose **插入占位符** (Insert placeholder) in the editor. When you use or copy a prompt, `{当前仓库}` and `{当前分支}` expand to the current chat’s repository name and branch. Use `{选择分支}` to pick or type a local branch and `{任务名}` to enter a task name.
-- Search titles and text, browse favorites by category, or reopen a prompt from **最近使用** (Recently used).
+- Drag cards or use `Shift` with the arrow keys on a focused card to reorder them. Click the star in **全部** (All) to pin or unpin a prompt. Unpinning preserves the text and favorite status.
+- Click **全部** or press `/` to search titles, text, and categories. Use the up and down arrows to select a result and press Enter to insert it. Click any entry in **最近使用** (Recently used) to reuse it.
+- The **Git** category contains six prompts you can search, edit, favorite, move, or delete.
+- Any prompt can use placeholders. Type them or choose **插入变量** (Insert variable) in the editor. When you use or copy a prompt, `{当前仓库}` and `{当前分支}` expand to the current chat’s repository name and branch. Use `{选择分支}` to pick or type a local branch and `{任务名}` to enter a task name.
 - Use a prompt’s **•••** menu to edit, move, duplicate, or unfavorite it. Choose **删除提示词** (Delete prompt) and confirm to permanently remove the prompt and its recent activity.
-- Choose **批量处理** (Bulk actions) beside the list heading to select prompts or all current results. Move them to a category, add or remove favorites, or confirm deletion.
+- In **全部**, open **管理与设置** (Management and settings) and choose **批量处理** (Bulk actions) to select prompts or all current results. Move them to a category, add or remove favorites, or confirm deletion.
 - Create categories while saving. In **管理分类** (Manage categories), you can rename, reorder, or delete them. Deleting a category keeps its prompts under **未分类** (Uncategorized) with their favorite status by default. Select **同时删除分类内的提示词** to permanently delete its prompts and their recent activity as well.
 - Follow the Codex theme or choose light or dark mode. All chats share the collection and appearance setting.
 

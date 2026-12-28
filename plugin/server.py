@@ -57,9 +57,44 @@ def text(args, key):
     return value
 
 
+SLOT_COUNT = 6
+
+
+def home_slots(state):
+    """Initialize once from existing favorites and history. Empty positions stay empty."""
+    ids = {p["id"] for p in state["prompts"]}
+    slots = state.get("homeSlots")
+    if not isinstance(slots, list) or len(slots) != SLOT_COUNT:
+        saved = [p["id"] for p in state["prompts"] if p["saved"]]
+        slots = list(dict.fromkeys(saved + [i for i in state["recent"] if i in ids]))
+        slots = (slots + [None] * SLOT_COUNT)[:SLOT_COUNT]
+    # Keep valid positions even if an older client left stale or duplicate entries.
+    result = [None] * SLOT_COUNT
+    for index, item in enumerate(slots):
+        if isinstance(item, str) and item in ids:
+            result[index] = item
+            ids.remove(item)
+    return result
+
+
+def set_slots(state, slots):
+    if not isinstance(slots, list) or len(slots) != SLOT_COUNT:
+        raise ValueError("首页需要六个位置。")
+    ids = {p["id"] for p in state["prompts"]}
+    used = set()
+    for item in slots:
+        if item is None:
+            continue
+        if not isinstance(item, str) or item not in ids or item in used:
+            raise ValueError("提示词不存在或位置重复，请刷新。")
+        used.add(item)
+    state["homeSlots"] = slots
+
+
 def remove_prompts(state, ids):
     state["prompts"] = [p for p in state["prompts"] if p["id"] not in ids]
     state["recent"] = [i for i in state["recent"] if i not in ids]
+    state["homeSlots"] = home_slots(state)
 
 
 def bulk_prompts(state, args):
@@ -96,7 +131,9 @@ def mutate(state, action, args):
         return
     if action != "use" and args.get("revision") != state["revision"]:
         raise ValueError("其他面板已更新，请核对最新内容后再保存。")
-    if action in ("add_category", "rename_category"):
+    if action == "set_slots":
+        set_slots(state, args.get("slots"))
+    elif action in ("add_category", "rename_category"):
         label = text(args, "name").strip()
         old = args.get("category")
         if len(label) > 40 or label.casefold() in {name.casefold() for name in ["全部", *categories]}:
@@ -136,10 +173,20 @@ def mutate(state, action, args):
         body = text(args, "body")
         values = dict(body=body, title=text(args, "title").strip(), category=category)
         if action == "create":
-            prompts.insert(0, dict(id=uuid4().hex, saved=True, **values))
+            prompt = dict(id=uuid4().hex, saved=True, **values)
+            prompts.insert(0, prompt)
             state["lastCaptureCategory"] = category
         else:
-            find_prompt(prompts, args).update(values)
+            prompt = find_prompt(prompts, args)
+            prompt.update(values)
+        if "slot" in args:
+            slot = args["slot"]
+            slots = [None if i == prompt["id"] else i for i in state["homeSlots"]]
+            if slot is not None:
+                if type(slot) is not int or not 0 <= slot < SLOT_COUNT:
+                    raise ValueError("首页位置无效。")
+                slots[slot] = prompt["id"]
+            set_slots(state, slots)
     elif action == "delete_prompt":
         prompt = find_prompt(prompts, args)
         remove_prompts(state, {prompt["id"]})
@@ -181,13 +228,14 @@ def collection(action, args):
             if migrated:
                 add_git_prompts(state)
                 state["revision"] += 1
+            state["homeSlots"] = home_slots(state)
             if action != "list":
                 mutate(state, action, args)
                 if action not in ("use", "appearance"):
                     state["revision"] += 1
             if not row or migrated or action != "list":
                 db.execute("INSERT OR REPLACE INTO collection VALUES (1,?)", (json.dumps(state, ensure_ascii=False),))
-        return state | {"templateCollections": TEMPLATE_COLLECTIONS}
+        return state | {"templateCollections": TEMPLATE_COLLECTIONS, "supportsSlots": True}
     finally:
         db.close()
 
