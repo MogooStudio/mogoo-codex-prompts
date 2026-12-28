@@ -16,6 +16,10 @@
 
 需要 Python 3.10+、Git 和支持 `codex plugin` 命令的 Codex。已在 Windows 上验证安装。
 
+Git 提示词优先从用户 `config.toml` 的 `sqlite_home` 指定的目录读取会话索引，其次使用环境变量 `CODEX_SQLITE_HOME`，两者都未设置时使用 Codex 主目录。自定义目录不可用时会报错，避免误读旧库。
+
+建议使用绝对路径。配置文件中的相对路径以 Codex 主目录为基准，环境变量中的相对路径以进程工作目录为基准。使用 Python 3.10 且配置了 `sqlite_home` 时，请在插件使用的 Python 环境中运行 `python -m pip install tomli`。
+
 可以直接让 Codex 安装：
 
 ```text

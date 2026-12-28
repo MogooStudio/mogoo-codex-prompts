@@ -16,6 +16,10 @@ Save an instruction once and reuse it across projects. Click a saved prompt to a
 
 Requires Python 3.10+, Git, and a version of Codex that supports `codex plugin`. Installation has been verified on Windows.
 
+Git prompts look for the session index in the directory set by `sqlite_home` in the user's `config.toml`, then by `CODEX_SQLITE_HOME`. If neither is set, they use the Codex home directory. An unavailable custom location raises an error to avoid reading a stale database.
+
+Prefer absolute paths. Relative paths in the configuration file start at the Codex home directory. Relative paths in the environment variable start at the process working directory. If you set `sqlite_home` on Python 3.10, run `python -m pip install tomli` in the plugin's Python environment.
+
 Ask Codex to install the plugin:
 
 ```text
